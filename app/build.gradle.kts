@@ -39,6 +39,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+
+    // Compila só o código do jogo. Restos de projetos antigos em src/main/java são ignorados.
+    sourceSets {
+        getByName("main") {
+            java.setSrcDirs(listOf("src/game/java"))
+            kotlin.setSrcDirs(listOf("src/game/java"))
+        }
+    }
 }
 
 dependencies {

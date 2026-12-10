@@ -1,0 +1,107 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<title>Arena X1 — Rock Duel</title>
+<meta name="claude:search" content="Jogo de ritmo de guitarra para celular, inspirado nos clássicos de guitarra de plástico dos anos 2000. Toque nas cinco casas coloridas quando as notas chegam pela pista, acumule multiplicador e Star Power, e mantenha o medidor de rock vivo. Visual de palco de rock com fogo, chamas e cromado.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Metal+Mania&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--fire:#ff4a12;--gold:#ffc23a;--blood:#8e0b0b;--ink:#060304;--chrome:#d9dde4;color-scheme:dark}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;background:var(--ink);overflow:hidden;font-family:Oswald,Impact,sans-serif;color:var(--chrome);touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:env(safe-area-inset-top,0) 16px env(safe-area-inset-bottom,0);background:radial-gradient(ellipse at 50% 110%,#5a0a04 0%,#1a0403 45%,var(--ink) 80%)}
+.scr.on{display:flex}
+h1{font-family:'Metal Mania',Impact,serif;font-size:clamp(44px,11vw,96px);line-height:.9;text-align:center;background:linear-gradient(#fff 0%,#ffe9a8 30%,var(--gold) 50%,var(--fire) 75%,var(--blood));-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #000) drop-shadow(0 0 18px #ff4a1288);transform:rotate(-3deg)}
+.sub{font-size:14px;letter-spacing:.3em;color:var(--gold)}
+button{font:700 20px Oswald,sans-serif;color:#fff;background:linear-gradient(#c31a0a,#5c0603);border:3px solid var(--gold);border-radius:4px;padding:10px 26px;min-width:220px;box-shadow:0 4px 0 #000;transform:skewX(-8deg);cursor:pointer}
+button:active{transform:skewX(-8deg) translateY(3px);box-shadow:0 1px 0 #000}
+button.alt{background:linear-gradient(#333,#111);border-color:#777;font-size:16px;min-width:160px}
+.list{display:flex;flex-direction:column;gap:8px;width:min(460px,100%)}
+.song{display:flex;justify-content:space-between;align-items:center;text-align:left;min-width:0;width:100%}
+.song small{font-size:12px;color:var(--gold);font-weight:500}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.row button.sel{background:linear-gradient(var(--gold),#a5620b);color:#000}
+.big{font-family:'Metal Mania',serif;font-size:56px;color:var(--gold)}
+#sp{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top,0px));display:none;min-width:0;font-size:15px;padding:8px 14px;background:linear-gradient(#3cc8ff,#0a4c8c);border-color:#bff}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="scr on" id="title"><h1>Arena X1</h1><div class="sub">ROCK DUEL</div><button id="bPlay">Tocar</button><div class="sub" style="letter-spacing:.1em;font-size:12px;opacity:.7">Gire o celular • toque nas casas no tempo certo</div></div>
+<div class="scr" id="select"><div class="big" style="font-size:38px">Setlist</div><div class="row" id="diff"></div><div class="list" id="songs"></div><button class="alt" id="bBack">Voltar</button></div>
+<div class="scr" id="result"><div class="big" id="rTitle">Arrasou!</div><div id="rStars" style="font-size:40px;color:var(--gold)"></div><div id="rStats" style="text-align:center;font-size:18px;line-height:1.5"></div><div class="row"><button class="alt" id="bAgain">De novo</button><button class="alt" id="bMenu">Setlist</button></div></div>
+<button id="sp">STAR POWER</button>
+<script>
+const C=document.getElementById('c'),X=C.getContext('2d');let W,H,DPR;
+function rs(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;C.width=W*DPR;C.height=H*DPR;X.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',rs);rs();
+const $=id=>document.getElementById(id),show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==id))};
+const COL=['#22c34a','#e8231c','#f5d10e','#1f6fe0','#f28a12'];
+const SONGS=[{n:'Fúria no Asfalto',a:'Banda da Casa',bpm:128,seed:3,key:40},{n:'Noite de Trovões',a:'Os Fusíveis',bpm:150,seed:11,key:45},{n:'Coração de Amplificador',a:'Distorção Total',bpm:172,seed:27,key:38}];
+const DIFF=[['Fácil',3,.5],['Médio',4,.75],['Difícil',5,1],['Expert',5,1.5]];let di=1;
+function rnd(s){return()=>(s=(s*16807)%2147483647)/2147483647}
+// --- menus
+$('bPlay').onclick=()=>{initAudio();menu()};$('bBack').onclick=()=>show('title');$('bMenu').onclick=menu;$('bAgain').onclick=()=>start(cur);
+function menu(){show('select');$('diff').innerHTML='';DIFF.forEach((d,i)=>{const b=document.createElement('button');b.className='alt'+(i==di?' sel':'');b.style.minWidth='0';b.textContent=d[0];b.onclick=()=>{di=i;menu()};$('diff').append(b)});
+$('songs').innerHTML='';SONGS.forEach((s,i)=>{const b=document.createElement('button');b.className='song';b.innerHTML=`<span>${s.n}<br><small>${s.a}</small></span><small>${s.bpm} BPM</small>`;b.onclick=()=>start(i);$('songs').append(b)})}
+// --- audio
+let A,M;function initAudio(){if(A)return;A=new AudioContext();M=A.createGain();M.gain.value=.5;const comp=A.createDynamicsCompressor();M.connect(comp).connect(A.destination)}
+function dist(){const w=A.createWaveShaper(),c=new Float32Array(256);for(let i=0;i<256;i++){const x=i/128-1;c[i]=Math.tanh(x*6)}w.curve=c;return w}
+function tone(t,f,d,type,v,ds){const o=A.createOscillator(),g=A.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);let n=o;if(ds){const w=dist(),o2=A.createOscillator();o2.type=type;o2.frequency.value=f*1.5;o2.connect(w);o.connect(w);n=w;o2.start(t);o2.stop(t+d)}n.connect(g).connect(lead&&ds?lead:M);o.start(t);o.stop(t+d)}
+let lead;function noise(t,d,v,hp){const b=A.createBuffer(1,A.sampleRate*d,A.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;const s=A.createBufferSource(),f=A.createBiquadFilter(),g=A.createGain();s.buffer=b;f.type='highpass';f.frequency.value=hp;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f).connect(g).connect(M);s.start(t)}
+function kick(t){const o=A.createOscillator(),g=A.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(40,t+.15);g.gain.setValueAtTime(1,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g).connect(M);o.start(t);o.stop(t+.3)}
+const hz=m=>440*2**((m-69)/12);
+// --- chart + song generation
+let cur,notes,T0,dur,beat,st;
+function build(si){const s=SONGS[si],r=rnd(s.seed*97+1),b=60/s.bpm,[,lanes,dens]=DIFF[di];beat=b;const bars=40;dur=bars*4*b+2;
+const prog=[0,5,3,7].map(x=>x+s.key),scale=[0,3,5,7,10,12,15];notes=[];
+// riff: 8 eighth-note pattern per 2 bars, repeated with variation
+const riff=[];for(let i=0;i<16;i++)riff.push(r()<.7?Math.floor(r()*scale.length):-1);
+for(let bar=0;bar<bars;bar++){const root=prog[Math.floor(bar/2)%4],sec=Math.floor(bar/8),starPhrase=sec%2==1&&bar%8<2;
+ for(let e=0;e<8;e++){const t=2+(bar*4+e/2)*b,ri=riff[(bar%2)*8+e];
+  // schedule after build
+  if(ri>=0&&bar>=2){const step=dens>=1?1:(e%2==0?1:0);if(step||r()<dens){const ln=Math.min(lanes-1,Math.floor(ri*lanes/scale.length));const nt={t,l:ln,m:root+24+scale[ri],star:starPhrase,hit:0};notes.push(nt);if(dens>1&&r()<.18&&ln<lanes-1)notes.push({t,l:ln+(ln<lanes-2?2:1),m:0,star:starPhrase,hit:0,ch:1})}}}}
+st={score:0,streak:0,best:0,hits:0,mult:1,rock:.5,sp:0,spOn:0,fx:[],press:[0,0,0,0,0,0],next:0,lanes,missFlash:0,total:notes.length};
+// backing track
+const t0=A.currentTime+.1;T0=t0;
+for(let bar=0;bar<bars;bar++){const root=prog[Math.floor(bar/2)%4];for(let q=0;q<8;q++){const t=t0+2+(bar*4+q/2)*b;if(q%4==0)kick(t);if(q%4==2){noise(t,.18,.5,1500);tone(t,180,.08,'triangle',.4)}noise(t,.04,.15,7000);if(bar>=2||q==0)tone(t,hz(root),b*.45,'sawtooth',.18)}}
+for(let i=0;i<8;i++)noise(t0+i*b/4+.2,.04,i%2?.2:.35,6000)}
+function start(si){cur=si;initAudio();A.resume();lead=A.createGain();lead.gain.value=.22;lead.connect(M);build(si);show('none');$('sp').style.display='block';running=1}
+// --- input
+let running=0;const laneX=(l,y)=>{const top=H*.08,bot=H,p=(y-top)/(bot-top),w=(W*.16+p*W*.5);return W/2+(l-2)*w/5*1.0};
+function hitY(){return H*.84}
+function lanesFromTouch(x){const w=W*.16+W*.5*((hitY()-H*.08)/(H*.92));const l=Math.floor((x-(W/2-w/2*1))/(w/5));return l}
+C.addEventListener('pointerdown',e=>{if(!running)return;const l=lanesFromTouch(e.clientX);if(l<0||l>=st.lanes)return;st.press[l]=.15;strum(l)});
+function strum(l){const now=A.currentTime-T0,win=.12;let best=null;for(const n of notes){if(n.hit||n.l!=l)continue;const d=Math.abs(n.t-now);if(d<win&&(!best||d<Math.abs(best.t-now)))best=n;if(n.t-now>win)break}
+ if(best){best.hit=1;if(best.m)tone(A.currentTime,hz(best.m),beat*.5,'square',.5,1);st.streak++;st.best=Math.max(st.best,st.streak);st.hits++;st.mult=Math.min(4,1+Math.floor(st.streak/10));st.score+=50*st.mult*(st.spOn?2:1);st.rock=Math.min(1,st.rock+.02);if(best.star&&isLastStar(best))st.sp=Math.min(1,st.sp+.25);st.fx.push({l,t:0})}else miss(1)}
+function isLastStar(n){const i=notes.indexOf(n),nx=notes[i+1];return !nx||!nx.star}
+function miss(sound){st.streak=0;st.mult=1;st.rock-=.045;st.missFlash=.2;if(sound&&A){noise(A.currentTime,.12,.3,300)}if(st.rock<=0)end(0)}
+$('sp').onclick=()=>{if(st&&st.sp>=.5&&!st.spOn){st.spOn=1;noise(A.currentTime,.6,.4,2000)}};
+function end(win){running=0;$('sp').style.display='none';if(lead)lead.disconnect();A.suspend().then(()=>A.resume());const acc=st.hits/st.total;
+$('rTitle').textContent=win?'Arrasou!':'Vaiado!';$('rStars').textContent=win?'★'.repeat(Math.max(3,Math.min(5,Math.round(acc*5+.4)))):'';$('rStats').innerHTML=`${SONGS[cur].n}<br>Pontos: ${st.score.toLocaleString('pt-BR')}<br>Acertos: ${Math.round(acc*100)}% • Maior sequência: ${st.best}`;setTimeout(()=>show('result'),400)}
+// --- render
+let last=performance.now();function loop(ts){const dt=Math.min(.05,(ts-last)/1000);last=ts;requestAnimationFrame(loop);X.fillStyle='#060304';X.fillRect(0,0,W,H);if(!running||!st)return;
+const now=A.currentTime-T0,look=1.6/(1+di*.2),top=H*.08,hy=hitY(),proj=dt0=>{const p=1-dt0/look;return top+(hy-top)*Math.pow(Math.max(0,p),1.6)};
+// stage glow
+const g=X.createRadialGradient(W/2,H,0,W/2,H,H);g.addColorStop(0,st.spOn?'#0a3a6a':'#4a0a04');g.addColorStop(1,'#060304');X.fillStyle=g;X.fillRect(0,0,W,H);
+// highway
+const wAt=y=>W*.16+W*.5*((y-top)/(H-top));X.beginPath();X.moveTo(W/2-wAt(top)/2,top);X.lineTo(W/2+wAt(top)/2,top);X.lineTo(W/2+wAt(H)/2,H);X.lineTo(W/2-wAt(H)/2,H);X.closePath();X.fillStyle=st.spOn?'#0c2240':'#1b1210';X.fill();X.strokeStyle='#c9ccd2';X.lineWidth=3;X.stroke();
+for(let b=Math.floor(now/beat);b<now/beat+look/beat+1;b++){const y=proj(b*beat-now);if(y<=top)continue;X.strokeStyle=b%4?'#ffffff22':'#ffffff66';X.lineWidth=b%4?1:2;X.beginPath();X.moveTo(W/2-wAt(y)/2,y);X.lineTo(W/2+wAt(y)/2,y);X.stroke()}
+for(let l=1;l<5;l++){X.strokeStyle='#ffffff18';X.beginPath();X.moveTo(W/2-wAt(top)/2+wAt(top)*l/5,top);X.lineTo(W/2-wAt(H)/2+wAt(H)*l/5,H);X.stroke()}
+const lx=(l,y)=>W/2-wAt(y)/2+wAt(y)*(l+.5)/5;
+// frets
+for(let l=0;l<5;l++){const x=lx(l,hy),r=wAt(hy)/11,act=l<st.lanes;st.press[l]=Math.max(0,st.press[l]-dt);X.lineWidth=4;X.strokeStyle=act?COL[l]:'#333';X.fillStyle=st.press[l]>0?COL[l]:'#000';X.beginPath();X.ellipse(x,hy,r,r*.55,0,0,7);X.fill();X.stroke();X.strokeStyle='#ddd';X.lineWidth=1.5;X.beginPath();X.ellipse(x,hy,r*1.15,r*.65,0,0,7);X.stroke()}
+// notes
+for(let i=notes.length-1;i>=0;i--){const n=notes[i],dtn=n.t-now;if(dtn>look)continue;if(!n.hit&&dtn<-.13){n.hit=2;miss(0);if(!running)return;continue}if(n.hit)continue;
+ const y=proj(dtn),x=lx(n.l,y),r=wAt(y)/12;const c=st.spOn||n.star?'#8fe8ff':COL[n.l];X.fillStyle='#111';X.beginPath();X.ellipse(x,y+r*.18,r,r*.55,0,0,7);X.fill();X.fillStyle=c;X.beginPath();X.ellipse(x,y,r,r*.52,0,0,7);X.fill();X.fillStyle='#fff';X.beginPath();X.ellipse(x,y,r*.42,r*.22,0,0,7);X.fill();if(n.star){X.strokeStyle='#fff';X.lineWidth=2;X.stroke()}}
+// fire fx
+st.fx=st.fx.filter(f=>(f.t+=dt)<.3);for(const f of st.fx){const x=lx(f.l,hy),k=f.t/.3;for(let j=0;j<6;j++){X.fillStyle=`rgba(255,${120+j*20},20,${1-k})`;X.beginPath();X.ellipse(x+Math.sin(j*2+f.t*30)*8,hy-k*70-j*8,10*(1-k)+4,18*(1-k)+4,0,0,7);X.fill()}}
+if(st.spOn){st.sp-=dt/(beat*16);if(st.sp<=0){st.sp=0;st.spOn=0}}
+// HUD
+const L=Math.max(12,W*.03);X.font=`700 ${Math.max(18,H*.05)}px Oswald`;X.fillStyle='#fff';X.textAlign='left';X.fillText(st.score.toLocaleString('pt-BR'),L,H*.12);
+X.font=`${Math.max(28,H*.09)}px 'Metal Mania'`;X.fillStyle=st.spOn?'#8fe8ff':'#ffc23a';X.fillText('x'+st.mult*(st.spOn?2:1),L,H*.25);X.font=`500 ${Math.max(13,H*.035)}px Oswald`;X.fillStyle='#ccc';X.fillText(st.streak+' sequência',L,H*.31);
+// rock meter
+const mx=W-L-90,my=H*.72;X.lineWidth=12;[['#e8231c',Math.PI,Math.PI*1.33],['#f5d10e',Math.PI*1.33,Math.PI*1.66],['#22c34a',Math.PI*1.66,Math.PI*2]].forEach(([c,a,b])=>{X.strokeStyle=c;X.beginPath();X.arc(mx+45,my,45,a,b);X.stroke()});
+const ang=Math.PI+st.rock*Math.PI;X.strokeStyle='#fff';X.lineWidth=3;X.beginPath();X.moveTo(mx+45,my);X.lineTo(mx+45+Math.cos(ang)*42,my+Math.sin(ang)*42);X.stroke();
+// star power bar
+X.fillStyle='#222';X.fillRect(mx,my+14,90,8);X.fillStyle='#8fe8ff';X.fillRect(mx,my+14,90*st.sp,8);$('sp').style.opacity=st.sp>=.5&&!st.spOn?1:.35;
+if(st.missFlash>0){st.missFlash-=dt;X.fillStyle=`rgba(200,0,0,${st.missFlash})`;X.fillRect(0,0,W,H)}
+const p=Math.min(1,now/dur);X.fillStyle='#ffc23a';X.fillRect(0,0,W*p,3);if(now>dur)end(1)}
+requestAnimationFrame(loop);
+</script></body></html>
